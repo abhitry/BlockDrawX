@@ -1,0 +1,30 @@
+
+
+{
+  "name": "@repo/db",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "exports": {
+    "./client": "./dist/index.js"
+  },
+  "scripts": {
+    "migrate:prod": "prisma migrate deploy",
+    "migrate:auto": "prisma migrate dev --name init --skip-seed",
+    "migrate:reset": "prisma migrate reset --force",
+    "migrate": "prisma migrate dev",
+    "generate": "prisma generate",
+    "build": "tsc -b",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "prisma": "^6.15.0"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@prisma/client": "6.15.0"
+  }
+}

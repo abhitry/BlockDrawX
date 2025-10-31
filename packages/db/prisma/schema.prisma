@@ -1,0 +1,43 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String     @id @default(uuid())
+  email         String     @unique
+  password      String
+  name          String
+  photo         String?
+  rooms         Room[]
+  chats         Chat[]
+}
+
+model Room {
+  id          Int       @id @default(autoincrement())
+  slug        String    @unique
+  password    String?   // New field for room password
+  createdAt   DateTime  @default(now())
+  adminId     String
+  admin       User      @relation(fields: [adminId], references: [id])//read comment why do we use admin before user
+  chats       Chat[]
+}
+
+model Chat {
+  id        Int       @id  @default(autoincrement())
+  roomId    Int
+  message   String
+  userId    String
+  room      Room      @relation(fields: [roomId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+}
+// const roomWithAdmin = await prisma.room.findUnique({
+//   where: { id: 1 },
+//   include: { admin: true }
+// });
+
+// console.log(roomWithAdmin.admin.name); // prints the admin user's name
