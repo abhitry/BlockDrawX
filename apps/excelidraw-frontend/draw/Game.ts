@@ -1,5 +1,4 @@
-import { Tool } from "@/components/Canvas";
-import { getExistingShapes } from "./http";
+import type { Tool } from "@/components/Canvas";
 
 type Shape = {
     id: string;
@@ -46,7 +45,9 @@ export class Game {
     private lastPanX = 0;
     private lastPanY = 0;
 
-    socket: WebSocket;
+    private socket: WebSocket;
+    private readonly events = new AbortController();
+    private joined = false;
 
     constructor(canvas: HTMLCanvasElement, roomId: string, socket: WebSocket) {
         this.canvas = canvas;
@@ -59,8 +60,12 @@ export class Game {
         this.resizeCanvas();
         window.addEventListener('resize', this.resizeCanvas);
         
-        this.init();
-        this.initHandlers();
+        socket.addEventListener("message", this.handleMessage, { signal: this.events.signal });
+        socket.send(JSON.stringify({
+            type: "join_room",
+            roomId,
+            roomToken: sessionStorage.getItem(`room-token:${roomId}`)
+        }));
         this.initMouseHandlers();
         this.initZoomAndPan();
         this.initTouchHandlers();
@@ -68,6 +73,7 @@ export class Game {
     }
     
     destroy() {
+        this.events.abort();
         window.removeEventListener('resize', this.resizeCanvas);
         window.removeEventListener('themeChanged', this.handleThemeChange);
         this.canvas.removeEventListener("mousedown", this.mouseDownHandler);
@@ -109,6 +115,9 @@ export class Game {
                 });
                 this.mouseDownHandler(mouseEvent);
             } else if (e.touches.length === 2) {
+                this.clicked = false;
+                this.pencilPoints = [];
+                this.clearCanvas();
                 // Two finger touch - prepare for zoom/pan
                 const touch1 = e.touches[0];
                 const touch2 = e.touches[1];
@@ -123,7 +132,7 @@ export class Game {
                     y: (touch1.clientY + touch2.clientY) / 2
                 };
             }
-        });
+        }, { signal: this.events.signal });
         
         this.canvas.addEventListener("touchmove", (e) => {
             e.preventDefault();
@@ -176,7 +185,7 @@ export class Game {
                 
                 this.clearCanvas();
             }
-        });
+        }, { signal: this.events.signal });
         
         this.canvas.addEventListener("touchend", (e) => {
             e.preventDefault();
@@ -192,7 +201,13 @@ export class Game {
             }
             
             lastTouchDistance = 0;
-        });
+        }, { signal: this.events.signal });
+        this.canvas.addEventListener("touchcancel", () => {
+            this.clicked = false;
+            this.pencilPoints = [];
+            lastTouchDistance = 0;
+            this.clearCanvas();
+        }, { signal: this.events.signal });
     }
 
     setTool(tool: Tool) {
@@ -227,19 +242,8 @@ export class Game {
         this.clearCanvas();
     }
 
-    // Public method to clear all shapes
     clearAllShapes() {
-        this.existingShapes = [];
-        this.clearCanvas();
-        
-        // Send clear command to other users
-        const message = JSON.stringify({
-            type: "clear_canvas",
-            roomId: this.roomId
-        });
-        
-        console.log("Sending clear canvas command:", message);
-        this.socket.send(message);
+        this.sendRoomEvent({ type: "clear_canvas" });
     }
 
     // Check if a point is inside a shape
@@ -305,61 +309,53 @@ export class Game {
         return Math.sqrt(dx * dx + dy * dy);
     }
 
-    // Delete a shape and sync with other users
     deleteShape(shapeId: string) {
-        console.log("Deleting shape:", shapeId);
-        this.existingShapes = this.existingShapes.filter(shape => shape.id !== shapeId);
-        this.clearCanvas();
-        
-        // Send delete command to other users
-        const message = JSON.stringify({
-            type: "delete_shape",
-            shapeId: shapeId,
-            roomId: this.roomId
-        });
-        
-        console.log("Sending delete shape command:", message);
-        this.socket.send(message);
+        this.sendRoomEvent({ type: "delete_shape", shapeId });
     }
 
-    async init() {
-        try {
-            this.existingShapes = await getExistingShapes(this.roomId);
-            this.clearCanvas();
-        } catch (error) {
-            console.error("Failed to load existing shapes:", error);
-            this.existingShapes = [];
-            this.clearCanvas();
+    private sendRoomEvent(event: object) {
+        if (this.joined && this.socket.readyState === WebSocket.OPEN) {
+            this.socket.send(JSON.stringify({ ...event, roomId: this.roomId }));
         }
     }
 
-    initHandlers() {
-        this.socket.onmessage = (event) => {
-            const message = JSON.parse(event.data);
-            console.log("Received WebSocket message:", message);
-
-            if (message.type === "chat") {
-                try {
-                    const parsedShape = JSON.parse(message.message);
-                    if (parsedShape.shape) {
-                        console.log("Adding shape to canvas:", parsedShape.shape);
-                        this.existingShapes.push(parsedShape.shape);
-                        this.clearCanvas();
-                    }
-                } catch (error) {
-                    console.error("Failed to parse shape:", error);
-                }
-            } else if (message.type === "delete_shape") {
-                console.log("Deleting shape:", message.shapeId);
-                this.existingShapes = this.existingShapes.filter(shape => shape.id !== message.shapeId);
-                this.clearCanvas();
-            } else if (message.type === "clear_canvas") {
-                console.log("Clearing canvas from remote user");
-                this.existingShapes = [];
-                this.clearCanvas();
+    private readShape(message: string): Shape | undefined {
+        try {
+            const { shape } = JSON.parse(message);
+            if (typeof shape?.id === "string" && ["rect", "circle", "pencil", "text"].includes(shape.type)) {
+                return shape;
             }
-        };
+        } catch {
+            return undefined;
+        }
     }
+
+    private handleMessage = (event: MessageEvent<string>) => {
+        const message = JSON.parse(event.data);
+        switch (message.type) {
+            case "room_joined":
+                this.existingShapes = message.messages
+                    .map((entry: string) => this.readShape(entry))
+                    .filter((shape: Shape | undefined) => shape !== undefined);
+                this.joined = true;
+                break;
+            case "chat": {
+                const shape = this.readShape(message.message);
+                if (!shape || this.existingShapes.some(existing => existing.id === shape.id)) return;
+                this.existingShapes.push(shape);
+                break;
+            }
+            case "delete_shape":
+                this.existingShapes = this.existingShapes.filter(shape => shape.id !== message.shapeId);
+                break;
+            case "clear_canvas":
+                this.existingShapes = [];
+                break;
+            default:
+                return;
+        }
+        this.clearCanvas();
+    };
 
     initZoomAndPan() {
         this.canvas.addEventListener("wheel", this.wheelHandler);
@@ -556,18 +552,7 @@ export class Game {
     }
 
     addShape(shape: Shape) {
-        console.log("Adding shape locally:", shape);
-        this.existingShapes.push(shape);
-        this.clearCanvas();
-        
-        const message = JSON.stringify({
-            type: "chat",
-            message: JSON.stringify({ shape }),
-            roomId: this.roomId
-        });
-        
-        console.log("Sending shape via WebSocket:", message);
-        this.socket.send(message);
+        this.sendRoomEvent({ type: "chat", message: JSON.stringify({ shape }) });
     }
 
     mouseUpHandler = (e: MouseEvent) => {
@@ -697,6 +682,6 @@ export class Game {
         this.canvas.addEventListener("mousemove", this.mouseMoveHandler);
         
         // Prevent context menu on right click
-        this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+        this.canvas.addEventListener("contextmenu", (e) => e.preventDefault(), { signal: this.events.signal });
     }
 }

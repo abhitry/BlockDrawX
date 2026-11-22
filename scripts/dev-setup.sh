@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 
 echo "🚀 Setting up development environment..."
 
@@ -12,11 +13,10 @@ cd packages/db
 pnpm run generate
 cd ../..
 
-# Reset and migrate database
+# Apply pending migrations
 echo "🗄️ Setting up database..."
 cd packages/db
-pnpm run migrate:reset
-pnpm run migrate
+pnpm run migrate:prod
 cd ../..
 
 echo "✅ Development setup complete!"

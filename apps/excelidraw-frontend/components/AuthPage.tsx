@@ -62,11 +62,13 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
     // const token = localStorage.getItem("token");
     // if (!token) {
     //   setErrors({ general: "Please sign in first." });
-    //   router.push("/signin");
+    //   router.push(`/signin${window.location.search}`);
     //   return;
     // }
 
     setLoading(true);
+    const next = new URLSearchParams(window.location.search).get("next");
+    const destination = next && /^\/(?:room|canvas)\/[^/\\?#]+$/.test(next) ? next : "/room";
 
     try {
       if (isSignin) {
@@ -79,7 +81,7 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
         localStorage.setItem("token", token);
         localStorage.setItem("authUser", JSON.stringify(user));
 
-        router.push("/room");
+        router.push(destination);
       } else {
         const response = await axios.post(`${HTTP_BACKEND}/signup`, {
           email: email,
@@ -96,7 +98,7 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
         }));
 
         // Direct login after signup
-        router.push("/room");
+        router.push(destination);
       }
     } catch (error) {
       console.error("Auth error:", error);
@@ -360,7 +362,7 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
                 <p className="text-sm text-slate-400">
                   Dont have an account?{" "}
                   <button
-                    onClick={() => router.push("/signup")}
+                    onClick={() => router.push(`/signup${window.location.search}`)}
                     className="text-blue-400 font-semibold hover:text-blue-300 transition-all duration-200"
                   >
                     Create one now
@@ -370,7 +372,7 @@ export function AuthPage({ isSignin }: { isSignin: boolean }) {
                 <p className="text-sm text-slate-400">
                   Already have an account?{" "}
                   <button
-                    onClick={() => router.push("/signin")}
+                    onClick={() => router.push(`/signin${window.location.search}`)}
                     className="text-blue-400 font-semibold hover:text-blue-300 transition-all duration-200"
                   >
                     Sign in here

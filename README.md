@@ -135,6 +135,22 @@ pnpm dev
 - `pnpm db:push` - Push schema to database
 - `pnpm db:migrate` - Run database migrations
 
+## Codebase Graph (Optional)
+
+Graphify builds a local knowledge graph of the codebase so you can explore
+components and relationships without adding a dependency to the app:
+
+1. Install the CLI once on your machine: `uv tool install graphifyy`
+2. From this repository root, configure VS Code Copilot: `graphify vscode install`
+3. In Copilot Chat, run `/graphify .` to build the graph.
+4. Ask questions with `/graphify query "How does drawing data reach the database?"`,
+   `/graphify path "Canvas" "Database"`, or `/graphify explain "RoomCanvas"`.
+
+The graph is written to `graphify-out/` (`GRAPH_REPORT.md`, `graph.json`, and an
+interactive `graph.html`). To update it after code changes, run `/graphify .
+--update` in Copilot Chat. For a CLI-only, code-only build that uses local AST
+parsing and no API key, run `graphify extract . --code-only`.
+
 ## Environment Variables
 
 Create a `.env` file in the root directory with:

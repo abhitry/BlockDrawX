@@ -6,7 +6,7 @@ import { Canvas } from "./Canvas";
 import { useRouter } from "next/navigation";
 import { Palette, Wifi, WifiOff } from "lucide-react";
 
-export function RoomCanvas({roomId, roomInfo}: {roomId: string, roomInfo?: any}) {
+export function RoomCanvas({roomId, roomSlug}: {roomId: string, roomSlug: string}) {
     const [socket, setSocket] = useState<WebSocket | null>(null);
     const [connecting, setConnecting] = useState(true);
     const [connectionError, setConnectionError] = useState(false);
@@ -16,22 +16,22 @@ export function RoomCanvas({roomId, roomInfo}: {roomId: string, roomInfo?: any})
         const token = localStorage.getItem("token");
         if (!token) {
             console.error("No token found");
-            router.push("/signin");
+            router.replace(`/signin?next=${encodeURIComponent(window.location.pathname)}`);
             return;
         }
 
-        const ws = new WebSocket(`${WS_URL}?token=${token}`);
+        setConnecting(true);
+        setConnectionError(false);
+        setSocket(null);
+        const url = new URL(WS_URL);
+        url.searchParams.set("token", token);
+        const ws = new WebSocket(url);
         
         ws.onopen = () => {
             console.log("WebSocket connected");
             setSocket(ws);
             setConnecting(false);
             setConnectionError(false);
-            
-            ws.send(JSON.stringify({
-                type: "join_room",
-                roomId
-            }));
         };
 
         ws.onerror = (error) => {
@@ -40,19 +40,24 @@ export function RoomCanvas({roomId, roomInfo}: {roomId: string, roomInfo?: any})
             setConnectionError(true);
         };
 
-        ws.onclose = () => {
-            console.log("WebSocket connection closed");
+        ws.onclose = (event) => {
+            if (event.code === 4003) {
+                sessionStorage.removeItem(`room-token:${roomId}`);
+                router.replace(`/room?join=${encodeURIComponent(roomSlug)}`);
+                return;
+            }
             setConnecting(false);
             setSocket(null);
         };
 
         return () => {
-            if (ws.readyState === WebSocket.OPEN) {
-                ws.close();
-            }
+            ws.onopen = null;
+            ws.onerror = null;
+            ws.onclose = null;
+            ws.close();
         };
         
-    }, [roomId, router]);
+    }, [roomId, roomSlug, router]);
    
     if (connecting) {
         return (
@@ -105,5 +110,5 @@ export function RoomCanvas({roomId, roomInfo}: {roomId: string, roomInfo?: any})
         );
     }
 
-    return <Canvas roomId={roomId} socket={socket} />;
+    return <Canvas key={roomId} roomId={roomId} socket={socket} />;
 }

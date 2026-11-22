@@ -32,7 +32,7 @@ export default function JoinRoomPage({
         const authUser = localStorage.getItem("authUser");
         
         if (!token) {
-            router.push("/signin");
+            router.replace(`/signin?next=${encodeURIComponent(window.location.pathname)}`);
             return;
         }
 
@@ -51,7 +51,7 @@ export default function JoinRoomPage({
 
         const fetchRoomInfo = async () => {
             try {
-                const response = await fetch(`${HTTP_BACKEND}/room/${roomId}`);
+                const response = await fetch(`${HTTP_BACKEND}/room/${encodeURIComponent(roomId)}`);
                 
                 if (!response.ok) {
                     setError("Room not found");
@@ -125,5 +125,5 @@ export default function JoinRoomPage({
     }
 
     // Directly render the canvas without the join room intermediate page
-    return <RoomCanvas roomId={roomInfo.id.toString()} roomInfo={roomInfo} />;
+    return <RoomCanvas roomId={roomInfo.id.toString()} roomSlug={roomId} />;
 }

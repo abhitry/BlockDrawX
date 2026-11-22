@@ -18,7 +18,11 @@ export function middleware(req: Request, res: Response, next: NextFunction) {
     }
 
     try {
-        const decoded = jwt.verify(token, JWT_SECRET) as { userId: string };
+        const decoded = jwt.verify(token, JWT_SECRET);
+        if (typeof decoded === "string" || typeof decoded.userId !== "string" || decoded.roomId !== undefined) {
+            res.status(403).json({ message: "Unauthorized" });
+            return;
+        }
 
         // @ts-ignore
         req.userId = decoded.userId;

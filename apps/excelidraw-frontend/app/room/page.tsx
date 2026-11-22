@@ -389,6 +389,11 @@ export default function RoomPage() {
   useEffect(() => {
     const token = localStorage.getItem("token");
     const authUser = localStorage.getItem("authUser");
+    const joinName = new URLSearchParams(window.location.search).get("join");
+    if (joinName) {
+      setRoomName(joinName);
+      setIsJoining(true);
+    }
     
     if (!token) {
       router.push("/signin");
@@ -453,7 +458,7 @@ export default function RoomPage() {
       });
 
       const roomSlug = roomResponse.data.roomSlug;
-      router.push(`/room/${roomSlug}`);
+      router.push(`/room/${encodeURIComponent(roomSlug)}`);
     } catch (error) {
       console.error(error);
       if (axios.isAxiosError(error)) {
@@ -513,8 +518,9 @@ export default function RoomPage() {
         }
       });
 
-      const roomSlug = joinResponse.data.roomSlug;
-      router.push(`/room/${roomSlug}`);
+      const { roomSlug, roomId, roomToken } = joinResponse.data;
+      if (roomToken) sessionStorage.setItem(`room-token:${roomId}`, roomToken);
+      router.push(`/room/${encodeURIComponent(roomSlug)}`);
     } catch (error) {
       console.error(error);
       if (axios.isAxiosError(error)) {

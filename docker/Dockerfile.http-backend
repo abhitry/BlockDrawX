@@ -3,7 +3,7 @@
 # WORKDIR /app
 
 # # Install pnpm
-# RUN npm install -g pnpm
+# RUN npm install -g pnpm@9.0.0
 
 # # Copy workspace configuration
 # COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json ./
@@ -47,7 +47,7 @@ FROM node:20-alpine
 WORKDIR /app
 
 # Install pnpm
-RUN npm install -g pnpm
+RUN npm install -g pnpm@9.0.0
 
 # Copy workspace configuration
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json ./
@@ -67,6 +67,7 @@ COPY packages/ ./packages/
 COPY apps/http-backend/ ./apps/http-backend/
 
 # Build packages
+RUN pnpm --filter @repo/db run generate
 RUN pnpm --filter @repo/db run build
 RUN pnpm --filter @repo/common run build
 RUN pnpm --filter @repo/backend-common run build
@@ -74,14 +75,8 @@ RUN pnpm --filter @repo/backend-common run build
 # Build HTTP backend
 RUN pnpm --filter http-backend run build
 
-# Generate Prisma client
-WORKDIR /app/packages/db
-RUN pnpm run generate
-
-WORKDIR /app
-
 # Expose port
 EXPOSE 3001
 
-# Start with database reset and migrations, then the application
-CMD ["sh", "-c", "cd packages/db && pnpm run generate && npx prisma migrate reset --force && npx prisma migrate dev --name init --skip-seed && cd ../.. && pnpm --filter http-backend start"]
+# Apply pending migrations before starting the application
+CMD ["sh", "-c", "pnpm --filter @repo/db run migrate:prod && exec pnpm --filter http-backend start"]

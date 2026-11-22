@@ -183,9 +183,11 @@ app.post("/room/join", middleware, async (req, res) => {
             return;
         }
 
-        // Check password if room has one
-        if (room.password && room.password !== parsedData.data.password) {
+        // @ts-expect-error The authentication middleware attaches the user ID.
+        const userId: string = req.userId;
+        if (room.password && room.adminId !== userId && room.password !== parsedData.data.password) {
             res.status(403).json({
+                code: "ROOM_PASSWORD_REQUIRED",
                 message: "Incorrect room password"
             });
             return;
@@ -193,7 +195,10 @@ app.post("/room/join", middleware, async (req, res) => {
 
         res.json({
             roomId: room.id,
-            roomSlug: room.slug
+            roomSlug: room.slug,
+            ...(room.password && {
+                roomToken: jwt.sign({ userId, roomId: room.id }, JWT_SECRET, { expiresIn: "1d" })
+            })
         });
     } catch(e) {
         console.error(e);
@@ -203,15 +208,36 @@ app.post("/room/join", middleware, async (req, res) => {
     }
 });
 
-app.get("/chats/:roomId", async (req, res) => {
+app.get("/chats/:roomId", middleware, async (req, res) => {
     try {
         const roomId = Number(req.params.roomId);
         
-        if (isNaN(roomId)) {
+        if (!Number.isInteger(roomId) || roomId < 1 || roomId > 2147483647) {
             res.status(400).json({
                 message: "Invalid room ID"
             });
             return;
+        }
+
+        const room = await prismaClient.room.findUnique({ where: { id: roomId } });
+        if (!room) {
+            res.status(404).json({ message: "Room not found" });
+            return;
+        }
+
+        // @ts-expect-error The authentication middleware attaches the user ID.
+        const userId: string = req.userId;
+        if (room.password && room.adminId !== userId) {
+            let grant;
+            try {
+                grant = jwt.verify(req.get("X-Room-Token") ?? "", JWT_SECRET);
+            } catch {
+                grant = null;
+            }
+            if (!grant || typeof grant === "string" || grant.userId !== userId || grant.roomId !== roomId) {
+                res.status(403).json({ message: "Room access required" });
+                return;
+            }
         }
         
         const messages = await prismaClient.chat.findMany({
@@ -220,8 +246,7 @@ app.get("/chats/:roomId", async (req, res) => {
             },
             orderBy: {
                 id: "asc"
-            },
-            take: 1000
+            }
         });
 
         res.json({
@@ -229,9 +254,7 @@ app.get("/chats/:roomId", async (req, res) => {
         });
     } catch(e) {
         console.log(e);
-        res.json({
-            messages: []
-        });
+        res.status(500).json({ message: "Failed to load drawings" });
     }
 });
 
@@ -241,7 +264,11 @@ app.get("/room/:roomSlug", async (req, res) => {
         where: {
             slug: roomSlug
         },
-        include: {
+        select: {
+            id: true,
+            slug: true,
+            createdAt: true,
+            adminId: true,
             admin: {
                 select: {
                     id: true,
@@ -259,9 +286,7 @@ app.get("/room/:roomSlug", async (req, res) => {
         return;
     }
 
-    res.json({
-        room
-    });
+    res.json({ room });
 });
 
 const PORT =Number(process.env.PORT) || 3001;
